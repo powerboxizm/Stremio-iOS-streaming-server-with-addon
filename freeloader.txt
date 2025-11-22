@@ -1,0 +1,198 @@
+# 1. Update and install Node.js LTS
+pkg update && pkg upgrade -y
+pkg install nodejs-lts -y
+
+# 2. Create the server.js file
+cat << 'EOF' > server.js
+const { addonBuilder, serveHTTP } = require('stremio-addon-sdk');
+
+// --- Define Manifest ---
+const manifest = {
+    id: 'com.user.freeloader.aggregator',
+    version: '1.0.0',
+    name: 'FREELOADER',
+    description: 'change to a custom torrent streamer',
+    types: ['movie', 'series'],
+    resources: ['stream'],
+    catalogs: [],
+    idPrefixes: ['tt'] // Responds to IMDB IDs
+};
+
+// --- Provider Lists (Copied from your site) ---
+const TORRENTIO_BASE = 'https://torrentio.strem.fun';
+const SOOTIO_BASE = 'https://sooti.info/%7B%22DebridServices%22%3A%5B%7B%22provider%22%3A%22httpstreaming%22%2C%22http4khdhub%22%3Atrue%2C%22httpStremsrc%22%3Atrue%2C%22httpUHDMovies%22%3Atrue%2C%22httpMoviesDrive%22%3Atrue%7D%5D%2C%22Languages%22%3A%5B%5D%2C%22Scrapers%22%3A%5B%5D%2C%22IndexerScrapers%22%3A%5B%22zilean%22%2C%22stremthru%22%5D%2C%22minSize%22%3A0%2C%22maxSize%22%3A200%2C%22ShowCatalog%22%3Atrue%2C%22DebridProvider%22%3A%22httpstreaming%22%7D';
+const WEBSTREAMR_BASE = 'https://webstreamr.hayd.uk/%7B%22multi%22%3A%22on%22%2C%22al%22%3A%22on%22%2C%22de%22%3A%22on%22%2C%22en%22%3A%22on%22%2C%22es%22%3A%22on%22%2C%22fr%22%3A%22on%22%2C%22hi%22%3A%22on%22%2C%22it%22%3A%22on%22%2C%22mx%22%3A%22on%22%2C%22mediaFlowProxyUrl%22%3A%22%22%2C%22mediaFlowProxyPassword%22%3A%22%22%7D';
+const NUVIO_STREAMS_BASE = 'https://nuviostreams.hayd.uk';
+const THE_PIRATE_BAY_PLUS_BASE = 'https://thepiratebay-plus.strem.fun';
+const TORRENTSDB_BASE = 'https://torrentsdb.com/eyJxdWFsaXR5ZmlsdGVyIjpbIm90aGVyIiwic2NyIiwiY2FtIl0sImRlYnJpZG9wdGlvbnMiOlsibm9kb3dubG9hZGxpbmtzIl19';
+const PEERFLIX_BASE = 'https://addon.peerflix.mov/language=en,es%7Csort=seed-desc';
+const COMET_BASE = 'https://comet.elfhosted.com/eyJtYXhSZXN1bHRzUGVyUmVzb2x1dGlvbiI6MCwibWF4U2l6ZSI6MCwiY2FjaGVkT25seSI6ZmFsc2UsInJlbW92ZVRyYXNoIjp0cnVlLCJyZXN1bHRGb3JtYXQiOlsiYWxsIl0sImRlYnJpZFNlcnZpY2UiOiJ0b3JyZW50IiwiZGVicmlkQXBpS2V5IjoiIiwiZGVicmlkU3RyZWFtUHJveHlQYXNzd29yZCI6IiIsImxhbmd1YWdlcyI6eyJleGNsdWRlIjpbXSwicHJlZmVycmVkIjpbIm11bHRpIiwiZW4iXX0sInJlc29sdXRpb25zIjp7fSwib3B0aW9ucyI6eyJyZW1vdmVfcmFua3NfdW5kZXIiOi0xMDAwMDAwMDAwMCwiYWxsb3dfZW5nbGlzaF9pbl9sYW5ndWFnZXMiOmZhbHNlLCJyZW1vdmVfdW5rbm93bl9sYW5ndWFnZXMiOmZhbHNlfX0=';
+const MEDIAFUSION_BASE = 'https://mediafusion.elfhosted.com/D-uGN6d18-nYrofmRQbWBT0KAhlHF4kLqy_HvLIts0dnP4WI9jfi28wkifWkIZCLmv';
+const STREMIFY_BASE = 'https://stremify.hayd.uk/YnVpbHQtaW4sZnJlbWJlZCxmcmVuY2hjbG91ZCxtZWluZWNsb3VkLGtpbm9raXN0ZSxjaW5laGRwbHVzLHZlcmhkbGluayxldXJvc3RyZWFtaW5nLGd1YXJkYWhkLHZpc2lvbmNpbmUsd2VjaW1hLGFrd2FtLGRyYW1hY29vbCxkcmFtYWNvb2xfY2F0YWxvZyxnb2dvYW5pbWUsZ29nb2FuaW1lX2NhdGFsb2c=';
+const STREMTHRU_TORZ_BASE = 'https://stremthru.13377001.xyz/stremio/torz/eyJzdG9yZXMiOlt7ImMiOiJwMnAiLCJ0IjoiIn1dfQ==';
+const STREMSRC_BASE = 'https://stremsrc.theditor.xyz';
+
+const HTTPS_PROVIDERS = [
+    { name: 'SOOTIO', baseUrl: SOOTIO_BASE },
+    { name: 'Webstreamr', baseUrl: WEBSTREAMR_BASE },
+    { name: 'Nuvio Streams', baseUrl: NUVIO_STREAMS_BASE },
+    { name: 'Stremify', baseUrl: STREMIFY_BASE },
+    { name: 'STREMSRC', baseUrl: STREMSRC_BASE }
+];
+const TORRENT_PROVIDERS = [
+    { name: 'Torrentio', baseUrl: TORRENTIO_BASE },
+    { name: 'The Pirate Bay Plus', baseUrl: THE_PIRATE_BAY_PLUS_BASE },
+    { name: 'TorrentsDB', baseUrl: TORRENTSDB_BASE },
+    { name: 'Peerflix', baseUrl: PEERFLIX_BASE },
+    { name: 'Comet', baseUrl: COMET_BASE },
+    { name: 'Mediafusion', baseUrl: MEDIAFUSION_BASE },
+    { name: 'Stremthru Torz', baseUrl: STREMTHRU_TORZ_BASE }
+];
+const ALL_PROVIDERS = [...HTTPS_PROVIDERS, ...TORRENT_PROVIDERS];
+const PRIORITY_SOURCES = HTTPS_PROVIDERS.map(p => p.name);
+
+// *** CLOUDFLARE PROXY BASE URL ***
+// This base URL will be used to rewrite the torrent stream URLs.
+const CLOUDFLARE_PROXY_BASE = 'http://127.0.0.1:8008/';
+
+// --- Stream Helper Functions ---
+function getSeederCount(title) {
+    if (typeof title !== 'string' || !title) return 0;
+    const emojiMatch = title.match(/👤\s*(\d+)/);
+    if (emojiMatch) return parseInt(emojiMatch[1], 10);
+    const match = title.match(/S:\s*(\d+)/i);
+    if (match) return parseInt(match[1], 10);
+    const seedsMatch = title.match(/Seeds:?\s*(\d+)/i);
+    if (seedsMatch) return parseInt(seedsMatch[1], 10);
+    return 0;
+}
+
+function getQualityInfo(title) {
+    title = (title || '').toLowerCase();
+    if (title.includes('4k') || title.includes('2160p') || title.includes('uhd')) return { score: 4, label: '4K' };
+    if (title.includes('1440p')) return { score: 3, label: '1440p' };
+    if (title.includes('1080p') || title.includes('fhd')) return { score: 2, label: '1080p' };
+    if (title.includes('720p') || title.includes('hd')) return { score: 1, 'label': '720p' };
+    return { score: 0, label: 'N/A' };
+}
+
+// --- Build the Add-on ---
+const builder = new addonBuilder(manifest);
+
+builder.defineStreamHandler(async (args) => {
+    console.log(`Received stream request for: ${args.type} ${args.id}`);
+
+    let apiPath;
+    if (args.type === 'movie') {
+        apiPath = `movie/${args.id}`;
+    } else if (args.type === 'series') {
+        const [imdbId, season, episode] = args.id.split(':');
+        apiPath = `series/${imdbId}:${season}:${episode}`;
+    } else {
+        return Promise.resolve({ streams: [] });
+    }
+
+    const REQUEST_TIMEOUT_MS = 7000;
+    const fetchPromises = ALL_PROVIDERS.map(provider => {
+        const controller = new AbortController();
+        const timeoutId = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+        const fetchUrl = `${provider.baseUrl}/stream/${apiPath}.json`;
+
+        return fetch(fetchUrl, { signal: controller.signal })
+            .then(response => {
+                clearTimeout(timeoutId);
+                if (!response.ok) {
+                    throw new Error(`HTTP status ${response.status} for ${provider.name}`);
+                }
+                return response.json();
+            })
+            .then(data => (data.streams || []).map(s => ({ ...s, source: provider.name })))
+            .catch(err => {
+                clearTimeout(timeoutId);
+                if (err.name === 'AbortError') {
+                    console.warn(`Request for ${provider.name} timed out.`);
+                } else {
+                    console.error(`Failed to fetch from ${provider.name}:`, err.message);
+                }
+                return [];
+            });
+    });
+
+    const results = await Promise.allSettled(fetchPromises);
+
+    const allStreams = results
+        .filter(result => result.status === 'fulfilled')
+        .map(result => result.value)
+        .flat();
+
+    if (allStreams.length === 0) {
+        console.log('No streams found for', args.id);
+        return Promise.resolve({ streams: [] });
+    }
+
+    // --- Enhance & Sort Streams ---
+    const enhancedStreams = allStreams.map(stream => {
+        const rawTitle = stream.title || stream.name || 'Untitled Stream';
+        const quality = getQualityInfo(rawTitle);
+
+        const enhanced = {
+            ...stream,
+            rawTitle,
+            qualityScore: quality.score,
+            qualityLabel: quality.label,
+            seederCount: getSeederCount(rawTitle),
+            isPrioritySource: PRIORITY_SOURCES.includes(stream.source)
+        };
+
+        // NEW LOGIC: Rewrite torrent streams (which have infoHash) to the Cloudflare proxy URL
+        if (enhanced.infoHash) {
+            // Overwrite the stream's 'url' property with the Cloudflare proxy link
+            // Format: BASE_URL/INFO_HASH/FILE_INDEX
+            enhanced.url = `${CLOUDFLARE_PROXY_BASE}${enhanced.infoHash}/0`;
+            
+            // Remove 'infoHash' and modify the title for clarity in Stremio
+            delete enhanced.infoHash; 
+            enhanced.title = `🌀 [proxy] ${enhanced.title || enhanced.name}`;
+        }
+
+        return enhanced;
+    });
+
+    // --- UPDATED SORTING LOGIC: Quality then Seed Count (Ignoring Source Type) ---
+    enhancedStreams.sort((a, b) => {
+        // 1. Sort by Quality (Descending: 4K, 1080p, 720p)
+        if (a.qualityScore !== b.qualityScore) {
+            return b.qualityScore - a.qualityScore;
+        }
+
+        // 2. Sort by Seed Count (Descending: highest seeds first)
+        return b.seederCount - a.seederCount;
+    });
+
+    console.log(`Returning ${enhancedStreams.length} sorted streams for ${args.id}`);
+    return Promise.resolve({ streams: enhancedStreams });
+});
+
+// --- Start the Server ---
+const PORT = 7000;
+console.log(`Starting add-on server on port ${PORT}...`);
+serveHTTP(builder.getInterface(), { port: PORT });
+console.log(`\n=================================================`);
+console.log(`FREELOADER IS RUNNING!`);
+console.log(`\n--- FOR STREMIO ON THIS PHONE ---`);
+console.log(`Open Stremio, go to Add-ons, and install from:`);
+console.log(`http://localhost:${PORT}/manifest.json`);
+console.log(`\n--- FOR OTHER DEVICES ON YOUR WIFI ---`);
+console.log(`1. Open a new Termux session (swipe from left).`);
+console.log(`2. Run: pkg install net-tools && ifconfig`);
+console.log(`3. Find your 'wlan0' IP address (e.g., 192.168.1.10).`);
+console.log(`4. Install on your other device using: http://[YOUR-IP-HERE]:7000/manifest.json`);
+console.log(`\nKeep this Termux window running!`);
+console.log(`=================================================`);
+EOF
+
+# 3. Install dependencies
+npm install stremio-addon-sdk
+
+# 4. Start the server
+node server.js

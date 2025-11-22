@@ -1,0 +1,90 @@
+#!/bin/bash
+
+echo "--- 🚀 STARTING FIXED ENGINEFS INSTALLER ---"
+
+# 1. Clean up previous broken installs if they exist
+echo "[*] Cleaning up old files..."
+rm -rf ~/enginefs-server
+mkdir -p ~/enginefs-server
+cd ~/enginefs-server
+
+# 2. Install System Dependencies
+echo "[*] Installing Node.js and build tools..."
+pkg update -y
+pkg install nodejs-lts python make build-essential -y
+
+# 3. Install Node Packages
+echo "[*] Installing EngineFS and Torrent-Stream..."
+# Initialize dummy package.json to avoid warnings
+npm init -y > /dev/null
+npm install enginefs torrent-stream
+
+# 4. Generate the Optimized Server Script
+echo "[*] Creating optimized server.js..."
+
+cat <<EOF > server.js
+const enginefs = require("enginefs");
+const torrentStream = require("torrent-stream");
+const http = require("http");
+const os = require("os");
+const path = require("path");
+
+// --- CONFIGURATION ---
+const PORT = 8008;
+const HOST = "127.0.0.1";
+
+// Define "Ultra Fast" options
+// We use the system temp directory so files disappear after a while/reboot
+const STREAM_OPTS = {
+    connections: 150,       // High connection limit for speed
+    uploads: 5,             // Limit upload slots to prioritize download
+    path: path.join(os.tmpdir(), 'enginefs_cache'), // Save to RAM/Temp
+    verify: true,           // Verify pieces to prevent corruption
+    dht: true,              // Enable DHT for magnet links
+    tracker: true           // Enable trackers
+};
+
+// --- WRAPPER ---
+// We wrap the engine to inject our options automatically
+const optimizedEngine = (magnet, options) => {
+    // Merge internal enginefs options with our speed options
+    const finalOpts = Object.assign({}, options, STREAM_OPTS);
+    console.log("[*] New Stream Started via wrapper");
+    return torrentStream(magnet, finalOpts);
+};
+
+// Apply the wrapper to enginefs
+enginefs.engine = optimizedEngine;
+
+// Set aggressive timeouts to clean up memory when not watching
+enginefs.STREAM_TIMEOUT = 30 * 1000; // Stop stream after 30s inactivity
+enginefs.ENGINE_TIMEOUT = 60 * 1000; // Destroy engine after 1m inactivity
+
+// --- SERVER ---
+const server = enginefs.http();
+
+server.listen(PORT, HOST, function() {
+    console.log("");
+    console.log("========================================");
+    console.log("   🚀 ULTRA FAST ENGINEFS READY");
+    console.log("   📡 Listening on: " + HOST + ":" + PORT);
+    console.log("   📂 Cache Path:   " + STREAM_OPTS.path);
+    console.log("========================================");
+    console.log("");
+    console.log("USAGE:");
+    console.log("Stream URL: http://" + HOST + ":" + PORT + "/<INFO_HASH>");
+    console.log("");
+    console.log("Example:");
+    console.log("http://" + HOST + ":" + PORT + "/08ada5a7a6183aae1e09d831df6748d566095a10");
+    console.log("========================================");
+});
+
+// Error handling to prevent crashes
+process.on('uncaughtException', function (err) {
+    console.error('[!] Error caught:', err.message);
+});
+EOF
+
+echo "--- ✅ INSTALLATION COMPLETE ---"
+echo "To start the server, run:"
+echo "node ~/enginefs-server/server.js"
